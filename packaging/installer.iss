@@ -14,7 +14,9 @@
 #define Dist Root + "\dist\PixelWaterReminder"
 #define Assets Root + "\build\assets"
 #define PowerShell "powershell.exe"
-#define PsArgs "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register_task.ps1"""
+; Single-quoted on purpose: inside an ISPP double-quoted string "" collapses to ",
+; which would leave Inno Setup with unbalanced quotes in Parameters.
+#define PsArgs '-NoProfile -ExecutionPolicy Bypass -File ""{app}\register_task.ps1""'
 
 [Setup]
 AppId={{9F3C2B7A-5D41-4E0B-8A6C-2E7D1B90C4F3}
