@@ -1,0 +1,47 @@
+{
+  "name": "Bottle icon",
+  "colors": {
+    "blue_dark": "#4774b4",
+    "blue": "#3f7bc0",
+    "blue_light_1": "#6fa8d8",
+    "blue_light_2": "#8fc8ee",
+    "blue_light_3": "#dff4ff",
+    "white": "#f8fbff",
+    "aqua": "#8fd3df",
+    "aqua_light": "#5fb7c9",
+    "aqua_dark": "#3a93aa",
+    "cap": "#c4122f",
+    "cap_dark": "#8a0b20"
+  },
+  "legend": {
+    "R": "cap",
+    "r": "cap_dark",
+    "D": "blue_dark",
+    "b": "blue",
+    "1": "blue_light_1",
+    "2": "blue_light_2",
+    "3": "blue_light_3",
+    "W": "white",
+    "a": "aqua",
+    "A": "aqua_light",
+    "q": "aqua_dark"
+  },
+  "pixels": [
+    "......RRRR......",
+    ".....rrrrrr.....",
+    "......D32D......",
+    ".....D3W21D.....",
+    "....D3W2221D....",
+    "...D3W222211D...",
+    "...D11111111D...",
+    "...D3W222211D...",
+    "...D3W222211D...",
+    "...DbbbbbbbbD...",
+    "...D3WaaaaqqD...",
+    "...DAWaaaaqqD...",
+    "...DAaaaaaqqD...",
+    "...DAaaaaaqqD...",
+    "...DqAAAAAAqD...",
+    "....DDDDDDDD...."
+  ]
+}

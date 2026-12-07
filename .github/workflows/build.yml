@@ -1,0 +1,65 @@
+# Builds the Windows installer on GitHub's Windows machines, so you don't need
+# a Windows PC yourself.
+#
+#   * Every push: runs the tests and builds PixelWaterReminder_Setup.exe.
+#     Download it from the run's page (Actions tab -> the run -> "Artifacts").
+#   * Push a tag like v1.2.0: also publishes a GitHub Release with the
+#     installer attached, which is the link you share with friends.
+#   * You can also start a build by hand: Actions tab -> "Build" -> "Run workflow".
+
+name: Build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create releases
+
+jobs:
+  test:
+    name: Tests (Linux, quick)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest ruff
+      - run: ruff check .
+      - run: pytest -q
+
+  windows:
+    name: Windows installer
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build (tests, icon, PyInstaller, installer)
+        shell: pwsh
+        run: ./build.ps1 -Python python
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: PixelWaterReminder-Setup
+          path: dist/PixelWaterReminder_Setup.exe
+          if-no-files-found: error
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/PixelWaterReminder_Setup.exe
+          generate_release_notes: true

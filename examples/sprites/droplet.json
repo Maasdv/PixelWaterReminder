@@ -1,0 +1,41 @@
+{
+  "name": "Water drop (1.0 icon)",
+  "colors": {
+    "c0": "#4a76ba",
+    "c1": "#7092be",
+    "c2": "#6989b3",
+    "c3": "#3d6eba",
+    "c4": "#7a9ebf",
+    "c5": "#87afd4",
+    "c6": "#ffffff",
+    "c7": "#96bff0"
+  },
+  "legend": {
+    "A": "c0",
+    "B": "c1",
+    "C": "c2",
+    "D": "c3",
+    "E": "c4",
+    "F": "c5",
+    "G": "c6",
+    "H": "c7"
+  },
+  "pixels": [
+    "........A.......",
+    ".......AB.......",
+    ".......AB.......",
+    "......ACCB......",
+    ".....ADEFFB.....",
+    "....AEEFFFEB....",
+    "...ADEGFFFFCB...",
+    "...DEEGHFFFFEB..",
+    "..ADEGGHFFFFEB..",
+    "..AEGGGHHFFFFB..",
+    "..AEGGHHHFFFFB..",
+    "..AEEHHHHFFFFB..",
+    "..ADEFHHFFFFCB..",
+    "...DFFFFFFFEB...",
+    "....ADFFFCBB....",
+    ".....AADDDA....."
+  ]
+}

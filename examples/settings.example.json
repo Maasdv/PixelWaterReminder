@@ -1,0 +1,40 @@
+{
+  "_note": "Example of a customised settings.json. Copy what you like into %LOCALAPPDATA%\\PixelWaterReminder\\settings.json. Keys starting with _ are comments and are ignored.",
+
+  "enabled": true,
+  "sound": true,
+  "volume": 40,
+  "interval_minutes": 45,
+  "_interval_note": "After changing interval_minutes, run 'Apply reminder interval' from the Start menu.",
+
+  "sound_file": null,
+  "_sound_file_note": "Any .wav file, e.g. \"%USERPROFILE%\\\\Music\\\\blip.wav\". Relative paths are relative to this file.",
+  "log_level": "info",
+
+  "popup": {
+    "position": "bottom-left",
+    "margin": 24,
+    "auto_dismiss_seconds": 120
+  },
+  "animation": {
+    "slide_from": "bottom",
+    "slide_in_ms": 900,
+    "slide_out_ms": 300,
+    "easing_in": "back_out",
+    "easing_out": "cubic_in",
+    "fps": 60
+  },
+  "appearance": {
+    "sprite": null,
+    "_sprite_note": "e.g. \"sprites\\\\droplet.json\" next to settings.json, or an absolute path.",
+    "scale": 4,
+    "palette": {
+      "cap": "#1f9d55",
+      "cap_dark": "#146c3a"
+    }
+  },
+  "schedule": {
+    "quiet_hours": { "start": "18:00", "end": "08:30" },
+    "days": "weekdays"
+  }
+}

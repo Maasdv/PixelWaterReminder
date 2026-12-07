@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pixel-water-reminder"
+dynamic = ["version"]
+description = "A tiny pixel-art popup that reminds you to drink water."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []  # runtime uses only the standard library
+
+[project.optional-dependencies]
+dev = [
+    "pyinstaller>=6.11",
+    "pillow>=10.1",   # tools/make_assets.py (BMP icon frames need 10.1+)
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+pixel-water-reminder = "pixel_water_reminder.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "pixel_water_reminder.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pixel_water_reminder = ["assets/*.wav", "assets/sprites/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+src = ["src", "tools", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# option()/section() are thin wrappers that return dataclasses.field(...)
+"src/pixel_water_reminder/config.py" = ["RUF009"]
