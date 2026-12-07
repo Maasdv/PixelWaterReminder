@@ -3,6 +3,7 @@
     PixelWaterReminder.exe                  open the settings window
     PixelWaterReminder.exe --remind         show a reminder (what Task Scheduler runs)
     PixelWaterReminder.exe --test           show one now, ignoring "enabled" and the schedule
+    PixelWaterReminder.exe --preview        show exactly the chosen style now (used by the settings window)
     PixelWaterReminder.exe --sprite F.json  preview a sprite file (implies --test)
     PixelWaterReminder.exe --init-config    write settings.json with every option
     PixelWaterReminder.exe --open-config    open settings.json in your editor
@@ -22,7 +23,6 @@ import logging.handlers
 import os
 import subprocess
 import sys
-from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -45,6 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--test", action="store_true", help="show a popup now, ignoring 'enabled' and the schedule")
     parser.add_argument("--sprite", metavar="PATH", help="preview this sprite file (implies --test)")
+    parser.add_argument("--preview", action="store_true", help="show exactly the chosen style now (settings window)")
     commands = parser.add_mutually_exclusive_group()
     commands.add_argument(
         "--init-config", action="store_true", help="create settings.json or add missing options, then exit"
@@ -73,13 +74,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.check_config:
         return _check_config(loaded, quiet=args.quiet)
 
-    if not (args.remind or args.test or args.sprite):
+    if not (args.remind or args.test or args.preview or args.sprite):
         from .settings_ui import run_settings_window  # imported late: popups never load the settings UI
 
         return run_settings_window(config_path)
 
     settings = loaded.settings
-    if not (args.test or args.sprite):
+    if not (args.test or args.preview or args.sprite):
         if not settings.enabled:
             log.info("reminders are disabled in %s", config_path)
             return 0
@@ -91,29 +92,53 @@ def main(argv: list[str] | None = None) -> int:
         if not instance.acquired:
             log.info("a popup is already open")
             return 0
-        if args.remind:  # only real reminders can be surprise gnomes, previews show what you picked
-            loaded = replace(loaded, settings=themes.pick_surprise(loaded.settings))
-        _show_popup(loaded, Path(args.sprite) if args.sprite else None)
+        # Real reminders and "Show a reminder now" can be a surprise gnome; the
+        # settings window's preview always shows exactly what was picked.
+        surprise = (args.remind or args.test) and not args.sprite and themes.roll_surprise(settings)
+        _show_popup(loaded, Path(args.sprite) if args.sprite else None, surprise)
     return 0
 
 
-def _show_popup(loaded: LoadedSettings, sprite_override: Path | None) -> None:
+def _show_popup(loaded: LoadedSettings, sprite_override: Path | None, surprise: bool = False) -> None:
     settings = loaded.settings
     winapi.enable_dpi_awareness()  # before Tk creates any window
-    spec, warnings = themes.build_spec(settings, loaded.base_dir, sprite_override)
+    if settings.mode == "disco" and not sprite_override:
+        _show_disco(settings)
+        return
+    spec, warnings = themes.build_spec(settings, loaded.base_dir, sprite_override, surprise=surprise)
     for warning in warnings:
         log.warning("sprite: %s", warning)
 
     from .popup import Popup  # imported late: disabled/quiet runs never load Tk
 
     popup = Popup(spec)
-    if settings.sound:
+    if settings.sound and surprise:  # bass-boosted, over and over while he is on screen
+        sound.play(paths.SURPRISE_SOUND, settings.volume, repeat_seconds=themes.SURPRISE_SECONDS)
+    elif settings.sound:
         sound.play(themes.resolve_sound(settings, loaded.base_dir), settings.volume)
-    log.info("%s popup shown (sprite %r, scale %d)", settings.mode, spec.sprite.name, spec.scale)
+    kind = "surprise gnome" if surprise else settings.mode
+    log.info("%s popup shown (sprite %r, scale %d)", kind, spec.sprite.name, spec.scale)
     popup.run()
 
 
-# -- --check-config / --open-config ------------------------------------------
+def _show_disco(settings) -> None:
+    from .disco import DiscoParty  # imported late, like the popup
+
+    seconds = settings.popup.auto_dismiss_seconds or 10
+    party = DiscoParty(
+        bottle=Sprite.load(paths.DEFAULT_SPRITE)[0],
+        gnome=Sprite.load(paths.GNOME_SPRITE)[0],
+        ball=Sprite.load(paths.DISCO_BALL_SPRITE)[0],
+        bottle_scale=themes.resolve_scale("auto", settings.appearance.size, themes.BOTTLE_PIXEL),
+        gnome_scale=themes.resolve_scale("auto", settings.gnome.size, themes.GNOME_PIXEL),
+        seconds=seconds,
+        lights=settings.disco.lights,
+        fps=max(30, settings.animation.fps),
+    )
+    if settings.sound:  # the bottle chime + the gnome on a beat, looping for the whole party
+        sound.play(paths.DISCO_SOUND, settings.volume, repeat_seconds=seconds)
+    log.info("disco party for %g s (lights %s)", seconds, "on" if settings.disco.lights else "off")
+    party.run()
 
 
 def _check_config(loaded: LoadedSettings, quiet: bool = False) -> int:

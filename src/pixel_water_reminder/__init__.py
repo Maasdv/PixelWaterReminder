@@ -5,6 +5,6 @@ in, waits for a click (or a timeout), slides out and exits, so nothing stays
 resident between reminders.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 APP_NAME = "PixelWaterReminder"
 DISPLAY_NAME = "Pixel Water Reminder"

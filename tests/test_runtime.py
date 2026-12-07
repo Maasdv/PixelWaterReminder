@@ -120,12 +120,6 @@ def test_gnome_mode_changes_the_whole_reminder(monkeypatch):
     assert themes.resolve_sound(settings, paths.ASSETS_DIR) == paths.GNOME_SOUND
 
 
-def test_custom_sound_wins_in_every_mode(tmp_path):
-    for mode in ("bottle", "gnome"):
-        settings, _ = parse_settings({"mode": mode, "sound_file": "beep.wav"})
-        assert themes.resolve_sound(settings, tmp_path) == tmp_path / "beep.wav"
-
-
 def test_gnome_sound_is_a_valid_wav():
     assert load_wav(paths.GNOME_SOUND, 50)[:4] == b"RIFF"
 
@@ -178,6 +172,15 @@ def test_disabled_and_scheduled_off_skip_the_popup(config, monkeypatch):
     assert app.main(["--test"]) == 0 and len(shown) == 1  # --test ignores both
 
 
+def test_surprise_applies_to_reminders_and_test_but_not_preview(config, monkeypatch):
+    calls = []
+    monkeypatch.setattr(app, "_show_popup", lambda loaded, sprite, surprise=False: calls.append(surprise))
+    monkeypatch.setattr(themes, "roll_surprise", lambda settings, roll=None: True)
+    for args in (["--remind"], ["--test"], ["--preview"]):
+        assert app.main(args) == 0
+    assert calls == [True, True, False]
+
+
 def test_no_arguments_opens_the_settings_window(config, monkeypatch):
     import sys
     import types
@@ -191,14 +194,13 @@ def test_no_arguments_opens_the_settings_window(config, monkeypatch):
     assert opened == [config]
 
 
-def test_surprise_gnome_chance():
-    bottle, _ = parse_settings({})  # default: 20 %
-    assert themes.pick_surprise(bottle, lambda: 0.19).mode == "gnome"
-    assert themes.pick_surprise(bottle, lambda: 0.20).mode == "bottle"
-    never, _ = parse_settings({"gnome": {"surprise_chance": 0}})
-    assert themes.pick_surprise(never, lambda: 0.0).mode == "bottle"
+def test_surprise_gnome_is_a_hidden_20_percent():
+    bottle, _ = parse_settings({})
+    assert themes.SURPRISE_CHANCE == 20
+    assert themes.roll_surprise(bottle, lambda: 0.19) is True
+    assert themes.roll_surprise(bottle, lambda: 0.20) is False
     gnome, _ = parse_settings({"mode": "gnome"})
-    assert themes.pick_surprise(gnome, lambda: 0.99).mode == "gnome"  # gnome mode is always a gnome
+    assert themes.roll_surprise(gnome, lambda: 0.0) is False  # gnome mode is already a gnome
 
 
 def test_surprise_rate_is_about_one_in_five():
@@ -206,10 +208,99 @@ def test_surprise_rate_is_about_one_in_five():
 
     rng = random.Random(42)
     settings, _ = parse_settings({})
-    gnomes = sum(themes.pick_surprise(settings, rng.random).mode == "gnome" for _ in range(10_000))
+    gnomes = sum(themes.roll_surprise(settings, rng.random) for _ in range(10_000))
     assert 1800 < gnomes < 2200
+
+
+def test_surprise_gnome_stays_45_seconds_and_ignores_clicks():
+    settings, _ = parse_settings({"popup": {"auto_dismiss_seconds": 0}})
+    spec, _ = themes.build_spec(settings, paths.ASSETS_DIR, surprise=True)
+    assert spec.sprite.name == "Gnome"
+    assert (spec.auto_dismiss_seconds, spec.clickable) == (45, False)
+
+
+def test_gnome_mode_keeps_your_own_choices():
+    settings, _ = parse_settings({"mode": "gnome", "popup": {"auto_dismiss_seconds": 30}})
+    spec, _ = themes.build_spec(settings, paths.ASSETS_DIR)
+    assert (spec.auto_dismiss_seconds, spec.clickable) == (30, True)
+
+
+def test_each_character_has_its_own_sound(tmp_path):
+    bottle, _ = parse_settings({})
+    assert themes.resolve_sound(bottle, tmp_path) == paths.DEFAULT_SOUND
+    assert themes.resolve_sound(bottle, tmp_path, gnome=True) == paths.GNOME_SOUND  # surprise gnome
+    custom, _ = parse_settings({"sound_file": "beep.wav"})
+    assert themes.resolve_sound(custom, tmp_path) == tmp_path / "beep.wav"
+    assert themes.resolve_sound(custom, tmp_path, gnome=True) == paths.GNOME_SOUND
+    gnome, _ = parse_settings({"mode": "gnome", "sound_file": "beep.wav"})
+    assert themes.resolve_sound(gnome, tmp_path) == paths.GNOME_SOUND
+
+
+def test_bottle_and_gnome_sounds_are_different_files():
+    assert paths.DEFAULT_SOUND.read_bytes() != paths.GNOME_SOUND.read_bytes()
+
+
+def test_old_surprise_setting_is_ignored_quietly():
+    settings, warnings = parse_settings({"gnome": {"surprise_chance": 100}})
+    assert warnings == [] and settings == parse_settings({})[0]
 
 
 def test_gnome_sound_is_two_seconds():
     with wave.open(str(paths.GNOME_SOUND)) as w:
         assert w.getnframes() / w.getframerate() == pytest.approx(2.0, abs=0.01)
+
+
+def test_surprise_sound_is_bass_boosted_and_repeats_for_45_seconds(config, monkeypatch):
+    import array
+    import math
+
+    played = []
+    monkeypatch.setattr(app.sound, "play", lambda path, volume, repeat_seconds=0: played.append((path, repeat_seconds)))
+
+    class FakePopup:
+        def __init__(self, spec):
+            pass
+
+        def run(self):
+            pass
+
+    import sys
+    import types
+
+    fake_popup = types.ModuleType("pixel_water_reminder.popup")  # no Tk needed
+    fake_popup.Popup = FakePopup
+    monkeypatch.setitem(sys.modules, "pixel_water_reminder.popup", fake_popup)
+    monkeypatch.setattr(themes, "roll_surprise", lambda settings, roll=None: True)
+    assert app.main(["--remind"]) == 0
+    assert played == [(paths.SURPRISE_SOUND, 45)]
+
+    def low_band(path):  # energy below ~250 Hz
+        with wave.open(str(path)) as w:
+            samples = array.array("h", w.readframes(w.getnframes()))
+        alpha, y, energy = 1 - math.exp(-2 * math.pi * 250 / 44100), 0.0, 0.0
+        for x in samples:
+            y += alpha * (x - y)
+            energy += y * y
+        return energy
+
+    assert low_band(paths.SURPRISE_SOUND) > 3 * low_band(paths.GNOME_SOUND)
+
+
+def test_repeat_plays_until_the_deadline(monkeypatch):
+    from pixel_water_reminder import sound as sound_module
+
+    clock = [0.0]
+    plays = []
+
+    class FakeWinsound:
+        SND_MEMORY = 4
+
+        @staticmethod
+        def PlaySound(data, flags):
+            plays.append(clock[0])
+            clock[0] += 2.0  # each play takes 2 seconds
+
+    monkeypatch.setattr(sound_module, "winsound", FakeWinsound)
+    monkeypatch.setattr(sound_module.time, "monotonic", lambda: clock[0])
+    sound_module._play_memory(b"x", deadline=45)
+    assert len(plays) == 23 and plays[-1] == 44.0  # keeps going for the full 45 seconds

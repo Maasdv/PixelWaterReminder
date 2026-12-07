@@ -12,11 +12,12 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import DAY_NAMES, ConfigError, Settings, parse_clock, parse_settings
+from .config import DAY_NAMES, RETIRED_KEYS, ConfigError, Settings, parse_clock, parse_settings
 
 MODE_INFO = {
-    "bottle": ("Water bottle", "A little bottle slides in at the corner of your screen (and sometimes a gnome!)."),
+    "bottle": ("Water bottle", "A little bottle slides in at the corner of your screen."),
     "gnome": ("Gnome mode", "A gnome pops up in the middle of your screen and tells you to drink."),
+    "disco": ("Disco mode", "The gnome and the bottle dance across your screen and turn it into a disco."),
 }
 POSITION_LABELS = {
     "bottom-right": "Bottom right",
@@ -27,13 +28,13 @@ POSITION_LABELS = {
 }
 SIZE_LABELS = {"small": "Small", "medium": "Medium", "large": "Large", "huge": "Huge"}
 AUTO_HIDE_LABELS = {
-    0: "Never (stay until clicked)",
-    15: "After 15 seconds",
+    3: "After 3 seconds",
+    10: "After 10 seconds",
     30: "After 30 seconds",
     60: "After 1 minute",
-    120: "After 2 minutes",
-    300: "After 5 minutes",
+    90: "After 1.5 minutes",
 }
+DEFAULT_AUTO_HIDE = 10
 DAY_LABELS = dict(zip(DAY_NAMES, ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), strict=True))
 TIME_CHOICES = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 30)]
 
@@ -46,13 +47,13 @@ class Form:
     sound: bool = True
     volume: int = 70
     sound_file: str | None = None
-    auto_dismiss_seconds: float = 0
+    auto_dismiss_seconds: float = DEFAULT_AUTO_HIDE
     position: str = "bottom-right"
     bottle_size: str = "medium"
     gnome_message: str = "Time for a sip of water!"
     gnome_size: str = "medium"
     gnome_hop: bool = True
-    surprise_chance: int = 20
+    disco_lights: bool = True
     quiet_enabled: bool = False
     quiet_start: str = "22:00"
     quiet_end: str = "08:00"
@@ -68,13 +69,14 @@ def form_from_settings(s: Settings) -> Form:
         sound=s.sound,
         volume=s.volume,
         sound_file=s.sound_file,
-        auto_dismiss_seconds=s.popup.auto_dismiss_seconds,
+        # 0 ("wait for a click") is no longer offered in the window: show the default instead
+        auto_dismiss_seconds=s.popup.auto_dismiss_seconds or DEFAULT_AUTO_HIDE,
         position=s.popup.position,
         bottle_size=s.appearance.size,
         gnome_message=s.gnome.message,
         gnome_size=s.gnome.size,
         gnome_hop=s.gnome.hop,
-        surprise_chance=s.gnome.surprise_chance,
+        disco_lights=s.disco.lights,
         quiet_enabled=quiet is not None,
         quiet_start=quiet.start.strftime("%H:%M") if quiet else "22:00",
         quiet_end=quiet.end.strftime("%H:%M") if quiet else "08:00",
@@ -95,6 +97,14 @@ def apply_form(raw: Any, form: Form) -> dict[str, Any]:
             node = node[name]
         node[key] = value
 
+    for retired in RETIRED_KEYS:  # tidy options that no longer exist
+        *parents, key = retired.split(".")
+        node = data
+        for name in parents:
+            node = node.get(name) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(key, None)
+
     put("enabled", form.enabled)
     put("mode", form.mode)
     put("interval_minutes", form.interval_minutes)
@@ -107,7 +117,7 @@ def apply_form(raw: Any, form: Form) -> dict[str, Any]:
     put("gnome.message", form.gnome_message)
     put("gnome.size", form.gnome_size)
     put("gnome.hop", form.gnome_hop)
-    put("gnome.surprise_chance", form.surprise_chance)
+    put("disco.lights", form.disco_lights)
     put("schedule.quiet_hours", {"start": form.quiet_start, "end": form.quiet_end} if form.quiet_enabled else None)
     put("schedule.days", [d for d in DAY_NAMES if d in form.days])
     return data
@@ -128,8 +138,6 @@ def validate_form(form: Form) -> list[str]:
             problems.append("The quiet time starts and ends at the same moment.")
     if not form.days:
         problems.append("Pick at least one day to be reminded on.")
-    if not 0 <= form.surprise_chance <= 100:
-        problems.append("The surprise gnome chance must be between 0 and 100 %.")
     if len(form.gnome_message) > 80:
         problems.append("The gnome's message can be at most 80 characters.")
     if not problems:

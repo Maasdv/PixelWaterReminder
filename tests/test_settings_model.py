@@ -54,7 +54,6 @@ def test_validation_messages_are_friendly():
     assert "between 1 and 1440" in text
     assert "'25:00' is not a time" in text
     assert "at least one day" in text
-    assert "surprise gnome" in " ".join(validate_form(Form(surprise_chance=150)))
     assert validate_form(Form()) == []
 
 
@@ -62,3 +61,18 @@ def test_every_choice_shown_in_the_window_is_a_valid_setting():
     for position in POSITION_LABELS:
         for seconds in AUTO_HIDE_LABELS:
             assert validate_form(Form(position=position, auto_dismiss_seconds=seconds)) == []
+
+
+def test_saving_removes_the_retired_surprise_option():
+    data = apply_form({"gnome": {"surprise_chance": 100, "message": "hi"}}, Form())
+    assert "surprise_chance" not in data["gnome"]
+
+
+def test_hide_options_are_five_choices_from_3_seconds_to_90():
+    assert list(AUTO_HIDE_LABELS) == [3, 10, 30, 60, 90]
+    assert Form().auto_dismiss_seconds == 10
+
+
+def test_old_wait_for_click_setting_shows_as_the_default():
+    settings, _ = parse_settings({"popup": {"auto_dismiss_seconds": 0}})
+    assert form_from_settings(settings).auto_dismiss_seconds == 10

@@ -80,8 +80,9 @@ class Popup:
             box = (r.x * s, r.y * s, (r.x + r.w) * s, (r.y + r.h) * s)
             item = self.canvas.create_rectangle(0, 0, 0, 0, fill=r.color, outline="", tags="art")
             self._art_items.append((item, box))
-        self.canvas.tag_bind("art", "<Button-1>", lambda _e: self.dismiss())
-        self.canvas.tag_bind("bubble", "<Button-1>", lambda _e: self.dismiss())
+        if spec.clickable:
+            self.canvas.tag_bind("art", "<Button-1>", lambda _e: self.dismiss())
+            self.canvas.tag_bind("bubble", "<Button-1>", lambda _e: self.dismiss())
 
         area = winapi.work_area() or winapi.Rect(0, 0, self.root.winfo_screenwidth(), self.root.winfo_screenheight())
         self.layout = Layout.compute(area, width, height, spec.position, spec.margin, spec.entrance)

@@ -202,7 +202,7 @@ def section(cls: type) -> Any:
 # The schema. Defaults reproduce the 1.0 look and behaviour exactly.
 # --------------------------------------------------------------------------
 
-MODES = ("bottle", "gnome")
+MODES = ("bottle", "gnome", "disco")
 POSITIONS = ("bottom-right", "bottom-left", "top-right", "top-left", "center")
 SIZES = {"small": 0.6, "medium": 1.0, "large": 1.5, "huge": 2.0}
 SLIDE_FROM = ("auto", "left", "right", "top", "bottom", "none", "pop")
@@ -212,7 +212,7 @@ SLIDE_FROM = ("auto", "left", "right", "top", "bottom", "none", "pop")
 class PopupConfig:
     position: str = option("bottom-right", choice(*POSITIONS))
     margin: int = option(40, int_range(0, 2000))  # px between the art and the screen edge
-    auto_dismiss_seconds: float = option(0, number_range(0, 86_400))  # 0 = wait for a click
+    auto_dismiss_seconds: float = option(10, number_range(0, 86_400))  # seconds on screen; 0 = wait for a click
 
 
 @dataclass(frozen=True)
@@ -240,7 +240,13 @@ class GnomeConfig:
     message: str = option("Time for a sip of water!", text(80))  # speech bubble; "" = no bubble
     size: str = option("medium", choice(*SIZES))
     hop: bool = option(True, parse_bool)  # hop around while waiting
-    surprise_chance: int = option(20, int_range(0, 100, clamp=True))  # % of bottle reminders that are a gnome
+
+
+@dataclass(frozen=True)
+class DiscoConfig:
+    """Disco mode: the gnome and the bottle dance across the screen together."""
+
+    lights: bool = option(True, parse_bool)  # coloured light show over the whole screen (slow, no strobe)
 
 
 @dataclass(frozen=True)
@@ -262,14 +268,17 @@ class Settings:
     volume: int = option(70, int_range(0, 100, clamp=True))
     interval_minutes: int = option(60, int_range(1, 1440))  # read by register_task.ps1
     # New in 1.1 / 1.2
-    mode: str = option("bottle", choice(*MODES))  # "gnome" switches the whole reminder to gnome mode
-    sound_file: str | None = option(None, optional_str)  # path to a .wav; null = the mode's own sound
+    mode: str = option("bottle", choice(*MODES))  # "gnome" or "disco" switch the whole reminder
+    sound_file: str | None = option(
+        None, optional_str
+    )  # bottle sound (.wav); null = built-in. The gnome always uses his own
     log_level: str = option("info", choice("debug", "info", "warning", "error"))
     popup: PopupConfig = section(PopupConfig)
     animation: AnimationConfig = section(AnimationConfig)
     appearance: AppearanceConfig = section(AppearanceConfig)
     schedule: ScheduleConfig = section(ScheduleConfig)
     gnome: GnomeConfig = section(GnomeConfig)
+    disco: DiscoConfig = section(DiscoConfig)
 
 
 # --------------------------------------------------------------------------
@@ -277,12 +286,17 @@ class Settings:
 # --------------------------------------------------------------------------
 
 
+#: Options that existed in an earlier build. Ignored without a warning so old
+#: settings files stay clean; the settings window removes them on save.
+RETIRED_KEYS = frozenset({"gnome.surprise_chance"})
+
+
 def _parse_section(cls: type, raw: dict[str, Any], prefix: str, warnings: list[str]) -> Any:
     known = {f.name: f for f in fields(cls)}
     values: dict[str, Any] = {}
     for key, value in raw.items():
-        if key.startswith(("_", "$")):
-            continue  # comment / schema keys
+        if key.startswith(("_", "$")) or f"{prefix}{key}" in RETIRED_KEYS:
+            continue  # comment / schema keys / retired options
         spec = known.get(key)
         if spec is None:
             hint = difflib.get_close_matches(key, known, n=1)

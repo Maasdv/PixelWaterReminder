@@ -56,6 +56,8 @@ GWL_EXSTYLE = -20
 WS_EX_TOOLWINDOW = 0x00000080  # no taskbar button, not in Alt+Tab
 WS_EX_APPWINDOW = 0x00040000
 WS_EX_NOACTIVATE = 0x08000000  # clicking the popup does not steal focus
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020  # with LAYERED: mouse clicks go to whatever is underneath
 HWND_TOPMOST = -1
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x0001, 0x0002, 0x0010, 0x0040
 ERROR_ALREADY_EXISTS = 183
@@ -106,7 +108,12 @@ def work_area() -> Rect | None:
     return Rect(rect.left, rect.top, rect.right, rect.bottom)
 
 
-def make_notification_window(tk_window_id: int) -> None:
+def make_click_through(tk_window_id: int) -> None:
+    """Like make_notification_window, and clicks pass through to the windows below."""
+    make_notification_window(tk_window_id, extra_style=WS_EX_LAYERED | WS_EX_TRANSPARENT)
+
+
+def make_notification_window(tk_window_id: int, extra_style: int = 0) -> None:
     """Turn a Tk toplevel into a topmost tool window that never takes focus."""
     if not IS_WINDOWS:
         return
@@ -115,7 +122,7 @@ def make_notification_window(tk_window_id: int) -> None:
         log.warning("could not find the popup's top-level window")
         return
     style = _user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-    style = (style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_APPWINDOW
+    style = (style | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | extra_style) & ~WS_EX_APPWINDOW
     _user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
     flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
     if not _user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags):

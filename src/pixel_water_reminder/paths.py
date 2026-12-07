@@ -18,8 +18,14 @@ ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 SPRITES_DIR = ASSETS_DIR / "sprites"
 DEFAULT_SPRITE = SPRITES_DIR / "bottle.json"
 GNOME_SPRITE = SPRITES_DIR / "gnome.json"
+DISCO_BALL_SPRITE = SPRITES_DIR / "disco_ball.json"
 DEFAULT_SOUND = ASSETS_DIR / "notify.wav"
 GNOME_SOUND = ASSETS_DIR / "gnome.wav"
+# Surprise gnome: gnome.wav bass-boosted with
+#   ffmpeg -i gnome.wav -af "equalizer=f=90:t=o:w=2:g=18,equalizer=f=220:t=o:w=1.5:g=10,
+#          volume=4dB,asoftclip=type=tanh,alimiter=limit=0.97:level=disabled" gnome_bass.wav
+SURPRISE_SOUND = ASSETS_DIR / "gnome_bass.wav"
+DISCO_SOUND = ASSETS_DIR / "disco.wav"  # tools/make_disco_mix.py
 
 
 def data_dir() -> Path:

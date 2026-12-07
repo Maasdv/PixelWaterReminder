@@ -47,7 +47,9 @@ log = logging.getLogger(__name__)
 THEME = {  # header background, accent colour
     "bottle": ("#e4f3fc", "#3f7bc0"),
     "gnome": ("#e6f2e4", "#c4122f"),
+    "disco": ("#efe4fb", "#7b2cbf"),
 }
+HEADER_TITLES = {"bottle": DISPLAY_NAME, "gnome": "Gnome Mode", "disco": "Disco Mode"}
 WINDOW_TITLES = {mode: f"{DISPLAY_NAME} - {MODE_INFO[mode][0]}" for mode in MODE_INFO}
 
 
@@ -72,6 +74,7 @@ class SettingsWindow:
         self.sprites = {
             "bottle": Sprite.load(paths.DEFAULT_SPRITE)[0],
             "gnome": Sprite.load(paths.GNOME_SPRITE)[0],
+            "disco": Sprite.load(paths.DISCO_BALL_SPRITE)[0],
         }
         self._images: dict[str, tk.PhotoImage] = {}  # keep references or Tk drops them
         self.sound_file: str | None = None
@@ -119,7 +122,7 @@ class SettingsWindow:
             gnome_message=v["gnome_message"].get().strip(),
             gnome_size=_key_for(SIZE_LABELS, v["gnome_size"].get(), "medium"),
             gnome_hop=v["gnome_hop"].get(),
-            surprise_chance=_int_or(v["surprise"].get(), -1),
+            disco_lights=v["disco_lights"].get(),
             quiet_enabled=v["quiet"].get(),
             quiet_start=v["quiet_start"].get().strip(),
             quiet_end=v["quiet_end"].get().strip(),
@@ -144,7 +147,7 @@ class SettingsWindow:
         v["gnome_message"].set(form.gnome_message)
         v["gnome_size"].set(SIZE_LABELS[form.gnome_size])
         v["gnome_hop"].set(form.gnome_hop)
-        v["surprise"].set(str(form.surprise_chance))
+        v["disco_lights"].set(form.disco_lights)
         v["quiet"].set(form.quiet_enabled)
         v["quiet_start"].set(form.quiet_start)
         v["quiet_end"].set(form.quiet_end)
@@ -168,7 +171,7 @@ class SettingsWindow:
             "gnome_message": tk.StringVar(),
             "gnome_size": tk.StringVar(),
             "gnome_hop": tk.BooleanVar(),
-            "surprise": tk.StringVar(),
+            "disco_lights": tk.BooleanVar(),
             "quiet": tk.BooleanVar(),
             "quiet_start": tk.StringVar(),
             "quiet_end": tk.StringVar(),
@@ -231,7 +234,7 @@ class SettingsWindow:
                 variable=self.vars["mode"],
                 style="Card.TRadiobutton",
             )
-            card.grid(row=1, column=column, sticky="we", padx=(0, 8) if column == 0 else 0)
+            card.grid(row=1, column=column, sticky="we", padx=(0, 8) if column < len(MODE_INFO) - 1 else 0)
             cards.columnconfigure(column, weight=1)
 
     def _build_reminder_tab(self, notebook: ttk.Notebook) -> ttk.Frame:
@@ -251,24 +254,38 @@ class SettingsWindow:
         # Mode-specific options: both frames sit in the same grid cell, one is shown.
         self.bottle_opts = ttk.LabelFrame(tab, text="Water bottle", padding=10)
         self.gnome_opts = ttk.LabelFrame(tab, text="Gnome", padding=10)
-        for frame in (self.bottle_opts, self.gnome_opts):
+        self.disco_opts = ttk.LabelFrame(tab, text="Disco", padding=10)
+        self.mode_opts = {"bottle": self.bottle_opts, "gnome": self.gnome_opts, "disco": self.disco_opts}
+        for frame in self.mode_opts.values():
             frame.grid(row=row.next, column=0, columnspan=2, sticky="we", pady=(12, 0))
             frame.columnconfigure(1, weight=1)
 
         b = _Row(self.bottle_opts)
         b.add("Where on screen", _combo(self.bottle_opts, self.vars["position"], POSITION_LABELS.values(), width=22))
         b.add("Size", _combo(self.bottle_opts, self.vars["bottle_size"], SIZE_LABELS.values(), width=12))
-        surprise = ttk.Frame(self.bottle_opts)
-        ttk.Spinbox(surprise, from_=0, to=100, increment=5, width=5, textvariable=self.vars["surprise"]).pack(
-            side="left"
-        )
-        ttk.Label(surprise, text="% of reminders are a gnome instead (0 = never)").pack(side="left", padx=6)
-        b.add("Surprise gnome", surprise)
 
         g = _Row(self.gnome_opts)
         g.add("The gnome says", ttk.Entry(self.gnome_opts, textvariable=self.vars["gnome_message"], width=34))
         g.add("Size", _combo(self.gnome_opts, self.vars["gnome_size"], SIZE_LABELS.values(), width=12))
         g.add("", ttk.Checkbutton(self.gnome_opts, text="Let the gnome hop around", variable=self.vars["gnome_hop"]))
+
+        d = _Row(self.disco_opts)
+        d.add(
+            "",
+            ttk.Checkbutton(
+                self.disco_opts, text="Light show over the whole screen", variable=self.vars["disco_lights"]
+            ),
+        )
+        d.add(
+            "",
+            ttk.Label(
+                self.disco_opts,
+                text="Soft colours that drift slowly; no strobe. The party lasts as long as 'Hide by itself',\n"
+                "and you can keep working while it plays. Click a dancer to stop early.",
+                style="Status.TLabel",
+                justify="left",
+            ),
+        )
         return tab
 
     def _build_sound_tab(self, notebook: ttk.Notebook) -> ttk.Frame:
@@ -286,8 +303,12 @@ class SettingsWindow:
         chooser = ttk.Frame(tab)
         self.sound_label = ttk.Label(chooser, width=30)
         self.sound_label.pack(side="left")
-        ttk.Button(chooser, text="Choose...", command=self._choose_sound).pack(side="left", padx=(8, 4))
-        ttk.Button(chooser, text="Use built-in", command=self._reset_sound).pack(side="left")
+        self.sound_buttons = [
+            ttk.Button(chooser, text="Choose...", command=self._choose_sound),
+            ttk.Button(chooser, text="Use built-in", command=self._reset_sound),
+        ]
+        self.sound_buttons[0].pack(side="left", padx=(8, 4))
+        self.sound_buttons[1].pack(side="left")
         row.add("Sound", chooser)
         row.add("", ttk.Button(tab, text="Play test sound", command=self._test_sound))
         return tab
@@ -349,27 +370,34 @@ class SettingsWindow:
         for widget in [self.header, *self.header_text, self.header_art, self.enabled_check]:
             widget.config(bg=background)
         self.enabled_check.config(activebackground=background)
-        self.header_title.config(text=DISPLAY_NAME if mode == "bottle" else "Gnome Mode", fg=accent)
+        self.header_title.config(text=HEADER_TITLES[mode], fg=accent)
         self.header_sub.config(text=description)
         self.header_art.config(image=self._sprite_image(mode, target_height=72, background=background))
         self.root.iconphoto(True, self._sprite_image(mode, target_height=64, background=None))
         self.save_button.config(bg=accent, activebackground=accent, activeforeground="white")
-        if mode == "gnome":
-            self.bottle_opts.grid_remove()
-            self.gnome_opts.grid()
-        else:
-            self.gnome_opts.grid_remove()
-            self.bottle_opts.grid()
+        for name, frame in self.mode_opts.items():
+            if name == mode:
+                frame.grid()
+            else:
+                frame.grid_remove()
         self._update_sound_label()
 
     def _update_sound_label(self) -> None:
         if not hasattr(self, "sound_label"):
             return
-        if self.sound_file:
+        mode = self.vars["mode"].get()
+        fixed = mode in ("gnome", "disco")  # these modes have their own sounds
+        if mode == "gnome":
+            text = "The gnome's own sound"
+        elif mode == "disco":
+            text = "Disco mix (bottle + gnome)"
+        elif self.sound_file:
             text = Path(self.sound_file).name
         else:
-            text = "Built-in gnome sound" if self.vars["mode"].get() == "gnome" else "Built-in bottle sound"
+            text = "Built-in bottle sound"
         self.sound_label.config(text=text)
+        for button in self.sound_buttons:
+            button.config(state="disabled" if fixed else "normal")
 
     def _update_quiet_state(self) -> None:
         state = "normal" if self.vars["quiet"].get() else "disabled"
@@ -410,7 +438,7 @@ class SettingsWindow:
         preview = self.config_path.parent / ".preview-settings.json"  # same folder: relative paths keep working
         try:
             write_json_atomic(preview, apply_form(self.raw, form))
-            subprocess.Popen(_self_command("--test", "--config", str(preview)))
+            subprocess.Popen(_self_command("--preview", "--config", str(preview)))
         except OSError as exc:
             messagebox.showerror(DISPLAY_NAME, f"Could not start the preview:\n{exc}", parent=self.root)
             return
@@ -525,13 +553,6 @@ def _combo(parent: tk.Misc, var: tk.Variable, values, width: int, editable: bool
     return ttk.Combobox(
         parent, textvariable=var, values=list(values), width=width, state="normal" if editable else "readonly"
     )
-
-
-def _int_or(text: str, default: int) -> int:
-    try:
-        return int(text.strip())
-    except ValueError:
-        return default
 
 
 def _key_for(mapping: dict, label: str, default):

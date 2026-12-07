@@ -12,6 +12,7 @@ import io
 import logging
 import sys
 import threading
+import time
 import wave
 from array import array
 from pathlib import Path
@@ -58,8 +59,12 @@ def load_wav(path: Path, volume: int) -> bytes:
     return out.getvalue()
 
 
-def play(path: Path, volume: int) -> None:
-    """Start playing ``path`` in the background. Never raises."""
+def play(path: Path, volume: int, repeat_seconds: float = 0) -> None:
+    """Start playing ``path`` in the background. Never raises.
+
+    With ``repeat_seconds`` the sound plays over and over until that much time
+    has passed (the last repeat may be cut off when the app exits).
+    """
     if winsound is None or volume <= 0:
         return
     try:
@@ -68,12 +73,16 @@ def play(path: Path, volume: int) -> None:
         log.warning("cannot play %s (%s); using the system sound", path, exc)
         _system_sound()
         return
-    threading.Thread(target=_play_memory, args=(data,), name="sound", daemon=True).start()
+    deadline = time.monotonic() + repeat_seconds
+    threading.Thread(target=_play_memory, args=(data, deadline), name="sound", daemon=True).start()
 
 
-def _play_memory(data: bytes) -> None:
+def _play_memory(data: bytes, deadline: float) -> None:
     try:
-        winsound.PlaySound(data, winsound.SND_MEMORY)
+        while True:
+            winsound.PlaySound(data, winsound.SND_MEMORY)  # blocks until the sound ends
+            if time.monotonic() >= deadline:
+                break
     except RuntimeError as exc:
         log.warning("sound playback failed: %s", exc)
 

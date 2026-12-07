@@ -24,6 +24,11 @@ from .sprite import Sprite, SpriteError
 
 log = logging.getLogger(__name__)
 
+# Hidden surprise: in bottle mode, this % of reminders is a gnome instead. He
+# stays this many seconds and cannot be clicked away. Deliberately not a setting.
+SURPRISE_CHANCE = 20
+SURPRISE_SECONDS = 45
+
 BOTTLE_PIXEL = 5  # screen pixels per art pixel at 100 % display scaling, medium size
 GNOME_PIXEL = 8
 
@@ -43,17 +48,20 @@ class PopupSpec:
     auto_dismiss_seconds: float
     message: str = ""
     hop: bool = False
+    clickable: bool = True  # False: ignores clicks and leaves after auto_dismiss_seconds
 
 
-def pick_surprise(settings: Settings, roll: Callable[[], float] = random.random) -> Settings:
-    """In bottle mode, turn a reminder into a surprise gnome ``gnome.surprise_chance`` % of the time."""
-    if settings.mode == "bottle" and roll() * 100 < settings.gnome.surprise_chance:
-        log.info("surprise gnome!")
-        return replace(settings, mode="gnome")
-    return settings
+def roll_surprise(settings: Settings, roll: Callable[[], float] = random.random) -> bool:
+    """True when this bottle-mode reminder should be a surprise gnome."""
+    return settings.mode == "bottle" and roll() * 100 < SURPRISE_CHANCE
 
 
-def build_spec(settings: Settings, base_dir: Path, sprite_override: Path | None = None) -> tuple[PopupSpec, list[str]]:
+def build_spec(
+    settings: Settings, base_dir: Path, sprite_override: Path | None = None, surprise: bool = False
+) -> tuple[PopupSpec, list[str]]:
+    if surprise:
+        spec, warnings = _gnome_spec(settings, base_dir, None)
+        return replace(spec, auto_dismiss_seconds=SURPRISE_SECONDS, clickable=False), warnings
     if settings.mode == "gnome":
         return _gnome_spec(settings, base_dir, sprite_override)
     return _bottle_spec(settings, base_dir, sprite_override)
@@ -117,7 +125,12 @@ def resolve_scale(scale: int | str, size: str, base_pixel: int) -> int:
     return max(1, round(base_pixel * SIZES[size] * winapi.system_dpi() / 96))
 
 
-def resolve_sound(settings: Settings, base_dir: Path) -> Path:
+def resolve_sound(settings: Settings, base_dir: Path, gnome: bool | None = None) -> Path:
+    """The gnome always has his own sound; the bottle uses ``sound_file`` or the built-in chime."""
+    if gnome if gnome is not None else settings.mode == "gnome":
+        return paths.GNOME_SOUND
+    if gnome is None and settings.mode == "disco":
+        return paths.DISCO_SOUND
     if settings.sound_file:
         return paths.expand_user_path(settings.sound_file, base_dir)
-    return paths.GNOME_SOUND if settings.mode == "gnome" else paths.DEFAULT_SOUND
+    return paths.DEFAULT_SOUND

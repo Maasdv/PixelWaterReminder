@@ -1,0 +1,40 @@
+{
+  "name": "Disco ball",
+  "colors": {
+    "string": "#6b6b7a",
+    "rim": "#2a2440",
+    "tile_light": "#f4f4fb",
+    "tile_mid": "#b9bfd6",
+    "tile_dark": "#7d84a3",
+    "glint": "#ffffff",
+    "pink": "#ff7ad9",
+    "cyan": "#6fe8ff"
+  },
+  "legend": {
+    "|": "string",
+    "O": "rim",
+    "W": "tile_light",
+    "M": "tile_mid",
+    "D": "tile_dark",
+    "*": "glint",
+    "p": "pink",
+    "c": "cyan"
+  },
+  "pixels": [
+    ".......|.......",
+    ".......|.......",
+    ".......|.......",
+    ".....OOOOO.....",
+    "...OOWMWMDOO...",
+    "..OWMW*WMDMDO..",
+    ".OMW**MWMDMDMO.",
+    ".OWMWMpMWMDcDO.",
+    ".OMWMWMWMDMDMO.",
+    ".OWMcMWMDMDpDO.",
+    ".OMWMWMDMDMDMO.",
+    "..OWMWMDMpMDO..",
+    "..OMDMDMDMDMO..",
+    "...OODMDMDOO...",
+    ".....OOOOO....."
+  ]
+}
